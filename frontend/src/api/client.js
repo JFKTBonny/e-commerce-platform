@@ -1,10 +1,8 @@
 import axios from 'axios';
 
-// In production (Docker), call gateway directly
-// In development (local), Vite proxy handles it
-const BASE_URL = import.meta.env.PROD
-    ? 'http://localhost:3000/api'
-    : '/api';
+// Always same-origin: in dev the Vite proxy forwards /api to the gateway,
+// in Docker the nginx container does (see nginx.conf).
+const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
     baseURL: BASE_URL,

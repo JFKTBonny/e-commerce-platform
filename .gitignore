@@ -1,2 +1,30 @@
-jenkins_home
-ClAUDE_CONTEXT.md
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+target/
+coverage/
+*.class
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Local secrets / env
+.env
+.env.*
+!.env.example
+
+# Jenkins local data
+jenkins_home/
+
+# Local AI notes (contain credentials)
+CLAUDE_CONTEXT.md
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

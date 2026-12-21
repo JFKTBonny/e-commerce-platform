@@ -11,7 +11,7 @@ spring:
     database-platform: org.hibernate.dialect.MySQLDialect
 
 app:
-  jwt-secret: ${JWT_SECRET:bonny-walter-super-secret-key-2024}
+  jwt-secret: ${JWT_SECRET:local-dev-jwt-secret-change-me-please-0123}
   jwt-expiration: 86400000
 
 management:

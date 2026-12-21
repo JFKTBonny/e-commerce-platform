@@ -1,3 +1,18 @@
+# Production / CI deploy — runs pre-built images pushed by the Jenkins pipeline.
+# Usage:  JWT_SECRET=... DB_ROOT_PASS=... docker compose -f docker-compose.prod.yaml up -d
+# IMAGE_TAG defaults to "latest"; Jenkins can pin it to the build version (1.0.<BUILD_NUMBER>).
+
+name: ecommerce-platform
+
+x-db-env: &db-env
+  DB_HOST:    mysql
+  DB_USER:    root
+  DB_PASS:    ${DB_ROOT_PASS:?DB_ROOT_PASS is required}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+
+x-depends-mysql: &depends-mysql
+  mysql: { condition: service_healthy }
+
 networks:
   ecommerce: { driver: bridge }
 
@@ -8,11 +23,12 @@ services:
 
   mysql:
     image: mysql:8.0
+    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?DB_ROOT_PASS is required}
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks: [ecommerce]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
@@ -20,48 +36,91 @@ services:
       retries: 5
 
   api-gateway:
-    image: santonix/api-gateway:latest
+    image: ${DOCKER_REGISTRY:-santonix}/api-gateway:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     ports: ["3000:3000"]
     environment:
-      JWT_SECRET:          ${JWT_SECRET}
-      USER_SERVICE_URL:    http://user-service:8081
-      PRODUCT_SERVICE_URL: http://product-service:8082
-      ORDER_SERVICE_URL:   http://order-service:8083
-    depends_on: [user-service, product-service, order-service]
+      JWT_SECRET:               ${JWT_SECRET:?JWT_SECRET is required}
+      APP_VERSION:              ${IMAGE_TAG:-latest}
+      USER_SERVICE_URL:         http://user-service:8081
+      PRODUCT_SERVICE_URL:      http://product-service:8082
+      ORDER_SERVICE_URL:        http://order-service:8083
+      CART_SERVICE_URL:         http://cart-service:8085
+      PAYMENT_SERVICE_URL:      http://payment-service:8086
+      SHIPPING_SERVICE_URL:     http://shipping-service:8087
+      NOTIFICATION_SERVICE_URL: http://notification-service:8088
+    depends_on:
+      - user-service
+      - product-service
+      - order-service
+      - cart-service
+      - payment-service
+      - shipping-service
+      - notification-service
     networks: [ecommerce]
 
   user-service:
-    image: santonix/user-service:latest
+    image: ${DOCKER_REGISTRY:-santonix}/user-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     ports: ["8081:8081"]
-    environment:
-      DB_HOST:    mysql
-      DB_USER:    root
-      DB_PASS:    ${DB_ROOT_PASS}
-      JWT_SECRET: ${JWT_SECRET}
-    depends_on:
-      mysql: { condition: service_healthy }
+    environment: *db-env
+    depends_on: *depends-mysql
     networks: [ecommerce]
 
   product-service:
-    image: santonix/product-service:latest
+    image: ${DOCKER_REGISTRY:-santonix}/product-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     ports: ["8082:8082"]
-    environment:
-      DB_HOST:    mysql
-      DB_USER:    root
-      DB_PASS:    ${DB_ROOT_PASS}
-      JWT_SECRET: ${JWT_SECRET}
-    depends_on:
-      mysql: { condition: service_healthy }
+    environment: *db-env
+    depends_on: *depends-mysql
     networks: [ecommerce]
 
   order-service:
-    image: santonix/order-service:latest
+    image: ${DOCKER_REGISTRY:-santonix}/order-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
     ports: ["8083:8083"]
+    environment: *db-env
+    depends_on: *depends-mysql
+    networks: [ecommerce]
+
+  cart-service:
+    image: ${DOCKER_REGISTRY:-santonix}/cart-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["8085:8085"]
     environment:
-      DB_HOST:    mysql
-      DB_USER:    root
-      DB_PASS:    ${DB_ROOT_PASS}
-      JWT_SECRET: ${JWT_SECRET}
-    depends_on:
-      mysql: { condition: service_healthy }
+      <<: *db-env
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      ORDER_SERVICE_URL:   http://order-service:8083
+    depends_on: *depends-mysql
+    networks: [ecommerce]
+
+  payment-service:
+    image: ${DOCKER_REGISTRY:-santonix}/payment-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["8086:8086"]
+    environment: *db-env
+    depends_on: *depends-mysql
+    networks: [ecommerce]
+
+  shipping-service:
+    image: ${DOCKER_REGISTRY:-santonix}/shipping-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["8087:8087"]
+    environment: *db-env
+    depends_on: *depends-mysql
+    networks: [ecommerce]
+
+  notification-service:
+    image: ${DOCKER_REGISTRY:-santonix}/notification-service:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["8088:8088"]
+    environment: *db-env
+    depends_on: *depends-mysql
+    networks: [ecommerce]
+
+  frontend:
+    image: ${DOCKER_REGISTRY:-santonix}/frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["80:80"]
+    depends_on: [api-gateway]
     networks: [ecommerce]
